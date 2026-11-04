@@ -128,6 +128,40 @@ def get_palette(name: str = DEFAULT_PALETTE, n: Optional[int] = None) -> List[st
     return [colors[i % len(colors)] for i in range(n)]
 
 
+def color_mapping(labels, palette=DEFAULT_PALETTE, *, colors=None):
+    """Bind unique series labels to colours once, then reuse across panels.
+
+    ``colors`` optionally supplies an explicit reference-inspired colour list
+    (any Matplotlib colour specifications). It overrides ``palette``. Returns
+    a label-to-hex dict; input order determines assignment. Construct the map
+    from the full figure's labels, then select by label in each panel.
+
+    Unlike ``get_palette(n=...)``, this rejects palette exhaustion instead of
+    silently cycling: different categories must not acquire the same colour.
+    Repeated labels are deduplicated in first-seen order. Repeated colours are
+    rejected among the assigned entries. This checks identity, not perceptual
+    distinguishability or colour-vision accessibility.
+    """
+    if isinstance(labels, str):
+        raise TypeError("labels must be a sequence of labels, not a string")
+    labels = list(dict.fromkeys(labels))
+    if colors is None:
+        colors = get_palette(palette)
+    elif isinstance(colors, str):
+        raise TypeError("colors must be a sequence, not a single colour string")
+    else:
+        colors = list(colors)
+    if len(labels) > len(colors):
+        raise ValueError(
+            f"Need {len(labels)} distinct colours, but only {len(colors)} supplied; "
+            "use more colours, redundant marks, or small multiples."
+        )
+    assigned = [mcolors.to_hex(c, keep_alpha=True) for c in colors[:len(labels)]]
+    if len(set(assigned)) != len(assigned):
+        raise ValueError("Assigned colours must be distinct")
+    return dict(zip(labels, assigned))
+
+
 def alpha_ramp(color: str, n: int, lo: float = 0.2, hi: float = 1.0) -> List[tuple]:
     """One hue at ``n`` graduated opacities — the standard *ablation* encoding.
 

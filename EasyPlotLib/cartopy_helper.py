@@ -1,9 +1,9 @@
 import matplotlib.pyplot as plt
-import cartopy.crs as ccrs
-from cartopy.mpl.ticker import LongitudeFormatter, LatitudeFormatter
 
 
 def cartopy_plot_tickmarks_helper(ax, labels, axis):
+    import cartopy.crs as ccrs
+
     assert axis in ["x", "y"]
 
     ticks = []
@@ -31,6 +31,13 @@ def cartopy_plot_tickmarks_helper(ax, labels, axis):
 
 
 def cartopy_plot_tickmarks(ax, gl):
+    try:
+        from cartopy.mpl.ticker import LongitudeFormatter, LatitudeFormatter
+    except ModuleNotFoundError as exc:
+        if exc.name == "cartopy":
+            raise ImportError("Map ticks require 'pip install EasyPlotLib[maps]'") from exc
+        raise
+
     plt.draw()
     xlabels = gl.xlabel_artists
     ylabels = gl.ylabel_artists

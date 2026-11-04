@@ -21,6 +21,13 @@ safe upper bound on the required axes height, so
 never produces inter-panel gaps.  Any slack at the top/bottom is harmless
 because ``save_pub`` (``bbox_inches="tight"``) crops it at save time.
 
+A panel with a taller decoration stack than the uniform ``vmargin`` budgets —
+typically a map with a horizontal colourbar beneath it — needs that stack
+budgeted too: pass ``decos=`` to :func:`row_layout`, or the panel silently
+goes height-limited.  Siblings whose tops must share the stack's top line
+cannot be anchored there (``set_anchor`` is a no-op on a colourbar parent);
+use :func:`top_align` after the freeze-draw instead.
+
 ``geo_aspect`` supplies the aspect for a PlateCarree / equal-aspect lon-lat map;
 pass ``1.0`` for a square scatter/line panel.
 """
@@ -62,6 +69,7 @@ def row_layout(
     *,
     vmargin: float = 0.10,
     safety: float = 1.0,
+    decos: Sequence[float] | None = None,
 ) -> Dict[str, object]:
     """Estimate ``width_ratios`` and ``inverted_aspect_ratio`` for a 1-row figure.
 
@@ -77,6 +85,15 @@ def row_layout(
     safety:
         Multiplier (≥ 1) on the ``1/Σaspect`` core term.  The estimate already
         errs tall; only bump this if a panel still shows side gaps.
+    decos:
+        Per-panel extra vertical decoration, same units as ``vmargin``
+        (fraction of figure WIDTH), for stacks the uniform ``vmargin``
+        under-budgets — typically a map with a horizontal colourbar below it
+        (colourbar + pad + title + tick labels ≈ 0.15–0.25).  A panel whose
+        cell is shorter than its own ``1/Σaspect + deco`` silently goes
+        HEIGHT-limited: it shrinks inside its column and centres, breaking
+        the row's alignment.  The budget takes ``max(vmargin, max(decos))``;
+        overshoot is harmless (``bbox_inches="tight"`` crops it).
 
     Returns
     -------
@@ -87,7 +104,7 @@ def row_layout(
     Examples
     --------
     >>> asp = [geo_aspect(112, 122, 32, 40), geo_aspect(112, 122, 32, 40), 1.0]
-    >>> lay = row_layout(asp)
+    >>> lay = row_layout(asp, decos=[0.18, 0.0, 0.0])  # panel a carries a cbar
     >>> epl.journal_style("nat2", nrows=1, ncols=3,
     ...                   inverted_aspect_ratio=lay["inverted_aspect_ratio"])
     >>> fig, axs = plt.subplots(1, 3,
@@ -98,11 +115,58 @@ def row_layout(
         raise ValueError("row_layout: need at least one aspect")
     if any(x <= 0 for x in a):
         raise ValueError(f"row_layout: aspects must be positive, got {a}")
+    extra = vmargin
+    if decos is not None:
+        d = [float(x) for x in decos]
+        if len(d) != len(a):
+            raise ValueError(
+                f"row_layout: need one deco per aspect ({len(a)}), got {len(d)}"
+            )
+        if any(x < 0 for x in d):
+            raise ValueError(f"row_layout: decos must be non-negative, got {d}")
+        extra = max(extra, max(d))
     s = sum(a)
     return {
         "width_ratios": a,
-        "inverted_aspect_ratio": safety / s + vmargin,
+        "inverted_aspect_ratio": safety / s + extra,
     }
+
+
+def top_align(fig, ref_ax, *axes) -> None:
+    """Top-align sibling panels with a reference panel's drawn top edge.
+
+    ``fig.colorbar(..., ax=parent)`` re-grants the parent a new position, and
+    ``parent.set_anchor(...)`` is a NO-OP afterwards (verified: anchoring
+    before/after colourbar creation, or via ``panchor``, all produce identical
+    geometry).  When a fixed-aspect reference (e.g. a 2:1 map) shares a row
+    with differently-shaped siblings (e.g. square scatters) whose decoration
+    stacks differ, their tops therefore cannot be aligned by anchoring — freeze
+    one draw and move each sibling onto the reference's top line instead,
+    preserving its own drawn size.  With complementary aspects (a 2:1 map +
+    1:1 squares whose widths equal the map's height) the bottoms coincide too.
+
+    Call AFTER all panels and colourbars exist.  Builds relying on hand-set
+    positions should run WITHOUT constrained layout (``journal_style`` defaults
+    it on; pass ``figure.constrained_layout.use=False`` as the worked figures
+    do) — a constrained pass fights the colourbar's position re-grant.  The
+    helper freezes whatever engine is active, as :func:`clamp_colorbars` does.
+
+    Parameters
+    ----------
+    fig:
+        The figure.
+    ref_ax:
+        Reference panel whose top edge the siblings share (for a map with a
+        horizontal colourbar, pass the MAP axes — the stack's top).
+    *axes:
+        Sibling panels to move vertically (x position and size untouched).
+    """
+    fig.canvas.draw()
+    fig.set_layout_engine("none")
+    pr = ref_ax.get_position()
+    for ax in axes:
+        p = ax.get_position()
+        ax.set_position([p.x0, pr.y1 - p.height, p.width, p.height])
 
 
 def clamp_colorbars(fig, *pairs: Tuple) -> None:

@@ -63,6 +63,71 @@ def test_row_layout_formula():
             raise AssertionError(f"bad aspects {bad} should raise")
 
 
+# --- row_layout decos: the tallest per-panel decoration stack wins ---------------
+def test_row_layout_decos():
+    a = [2.0, 1.0, 1.0]
+    # no decos -> unchanged
+    assert abs(epl.row_layout(a)["inverted_aspect_ratio"] - (0.25 + 0.10)) < 1e-12
+    # a map with a horizontal colourbar needs more than the uniform vmargin
+    lay = epl.row_layout(a, decos=[0.20, 0.0, 0.0])
+    assert abs(lay["inverted_aspect_ratio"] - (0.25 + 0.20)) < 1e-12
+    # a small deco below vmargin changes nothing
+    assert (
+        abs(epl.row_layout(a, decos=[0.05, 0.0, 0.0])["inverted_aspect_ratio"] - 0.35)
+        < 1e-12
+    )
+    # one deco per aspect, non-negative
+    for bad in [[0.1, 0.0], [0.1, 0.0, 0.0, 0.0], [0.1, -0.1, 0.0]]:
+        try:
+            epl.row_layout(a, decos=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"bad decos {bad} should raise")
+
+
+# --- top_align: siblings share the reference's top line, sizes preserved ---------
+def test_top_align_map_plus_squares():
+    # a 2:1 map (horizontal colourbar underneath) + two square scatters: the
+    # colourbar re-grants the map's position and set_anchor on it is a no-op,
+    # so the squares' tops must be aligned by top_align after a freeze-draw.
+    # Hand-set positions require NO layout engine (constrained layout fights
+    # the colourbar's position re-grant) -- same caveat as clamp_colorbars.
+    lay = epl.row_layout([2.0, 1.0, 1.0], decos=[0.20, 0.0, 0.0])
+    epl.journal_style("nat2", palette="nature",
+                      inverted_aspect_ratio=lay["inverted_aspect_ratio"])
+    fig = plt.figure()
+    fig.set_layout_engine("none")
+    gs = fig.add_gridspec(1, 3, width_ratios=lay["width_ratios"])
+    ax0 = fig.add_subplot(gs[0, 0])
+    ax1 = fig.add_subplot(gs[0, 1])
+    ax2 = fig.add_subplot(gs[0, 2])
+    im = ax0.imshow(np.random.rand(10, 20), origin="lower", aspect="equal")
+    ax0.set_anchor("N")  # must be a no-op on a colourbar parent...
+    fig.colorbar(im, ax=ax0, orientation="horizontal", pad=0.04, fraction=0.045)
+    for ax in (ax1, ax2):
+        ax.set_box_aspect(1)
+        ax.set_anchor("N")
+    fig.canvas.draw()
+    W, H = fig.bbox_inches.width, fig.bbox_inches.height
+    sizes_before = [
+        (ax.get_position().width * W, ax.get_position().height * H)
+        for ax in (ax1, ax2)
+    ]
+    epl.top_align(fig, ax0, ax1, ax2)
+    p0, p1, p2 = (ax.get_position() for ax in (ax0, ax1, ax2))
+    # tops aligned with the MAP frame (the stack's top), not the colourbar
+    assert abs(p1.y1 - p0.y1) < 1e-9 and abs(p2.y1 - p0.y1) < 1e-9
+    # sizes untouched (no distortion); squares stay square in INCHES
+    for (w0, h0), p in zip(sizes_before, (p1, p2)):
+        assert abs(p.width * W - w0) < 1e-6 and abs(p.height * H - h0) < 1e-6
+        assert abs(p.width * W - p.height * H) < 0.05
+    # bottoms coincide when aspects complement (2:1 map + 1:1 squares)
+    assert abs(p1.y0 - p0.y0) < 0.02, "2:1 map + 1:1 squares should share bottoms"
+    fig.savefig(os.path.join(HERE, "test_top_align.png"), dpi=120)
+    plt.close(fig)
+
+
 # --- end-to-end: panels come out WIDTH-limited and same height ------------------
 def _build_row(aspects, inverted, width_ratios):
     epl.journal_style("nat2", palette="nature", inverted_aspect_ratio=inverted, apply=True)
@@ -122,5 +187,7 @@ def test_panels_width_limited_and_equal_height():
 if __name__ == "__main__":
     test_geo_aspect()
     test_row_layout_formula()
+    test_row_layout_decos()
     test_panels_width_limited_and_equal_height()
-    print("OK: geo_aspect / row_layout / clamp_colorbars verified.")
+    test_top_align_map_plus_squares()
+    print("OK: geo_aspect / row_layout(+decos) / clamp_colorbars / top_align verified.")

@@ -22,6 +22,19 @@ panel_crops          §9.2 per-panel pixel crop boxes in the SAVED png, for the
 META_GREY = "#888888"
 
 
+def _group_values(values, count):
+    """Validate grouped samples before drawing any summary marks."""
+    import numpy as np
+
+    groups = [np.asarray(group, dtype=float) for group in values]
+    if not count or len(groups) != count:
+        raise ValueError("Provide one sample group per label")
+    for group in groups:
+        if group.ndim != 1 or group.size == 0 or not np.isfinite(group).all():
+            raise ValueError("Each sample group must be a non-empty, finite 1D array")
+    return groups
+
+
 def set_frame(ax, style="open"):
     """§3: set spine visibility on an existing axes.
 
@@ -53,6 +66,8 @@ def bar_with_points(
     errorbar=None,
     point_alpha=0.5,
     point_size=8,
+    *,
+    rng=None,
 ):
     """§6.1: bar = mean; optionally overlay raw points OR draw an interval.
 
@@ -74,29 +89,39 @@ def bar_with_points(
         Per-group colour list, e.g. from :func:`EasyPlotLib.focal_palette`.
     errorbar:
         ``None`` | ``"sd"`` | ``"ci95"``. ``"ci95"`` is the t-distribution 95 %
-        CI of the mean (half-width ``t_{0.975,n-1}·s/√n``) — correct at small n,
-        where the ``1.96·s/√n`` z-approximation is markedly too narrow. Requires
-        SciPy only for ``"ci95"``.
+        CI of the mean (half-width ``t_{0.975,n-1}·s/√n``), assuming independent,
+        normally distributed observations. Both intervals require at least two
+        observations per group. Requires SciPy only for ``"ci95"``.
+    rng:
+        Integer seed or NumPy Generator for reproducible jitter. ``None`` uses
+        NumPy's global random state for compatibility with ``np.random.seed``.
+
+    Samples must be non-empty finite 1D arrays. Handle missing values explicitly
+    before calling so the plotted sample size remains auditable.
     """
     import numpy as np
 
+    labels = list(labels)
+    ymat = _group_values(ymat, len(labels))
+    x = np.asarray(x, dtype=float)
+    if x.shape != (len(labels),) or not np.isfinite(x).all():
+        raise ValueError("Provide one finite x position per label")
+    if len(colors) != len(labels):
+        raise ValueError("Provide one colour per label")
+    random = np.random if rng is None else np.random.default_rng(rng)
     means = np.array([np.mean(y) for y in ymat], float)
     err = None
     if errorbar and not show_points:
+        if any(y.size < 2 for y in ymat):
+            raise ValueError("SD and CI intervals require at least two observations per group")
         if errorbar == "sd":
-            err = np.array(
-                [np.std(y, ddof=1) if np.asarray(y).size > 1 else 0 for y in ymat]
-            )
+            err = np.array([np.std(y, ddof=1) for y in ymat])
         elif errorbar == "ci95":
             from scipy.stats import t
 
             def _hw(y):
                 n = np.asarray(y).size
-                return (
-                    t.ppf(0.975, n - 1) * np.std(y, ddof=1) / np.sqrt(n)
-                    if n > 1
-                    else 0
-                )
+                return t.ppf(0.975, n - 1) * np.std(y, ddof=1) / np.sqrt(n)
 
             err = np.array([_hw(y) for y in ymat])
         else:
@@ -112,37 +137,41 @@ def bar_with_points(
     )
     if show_points:
         for xi, ys in zip(x, ymat):
-            ys = np.asarray(ys)
-            if ys.ndim and ys.size > 1:
-                jit = (np.random.rand(ys.size) - 0.5) * 2 * jitter
-                ax.scatter(
-                    np.full(ys.size, xi) + jit,
-                    ys,
-                    s=point_size,
-                    color="black",
-                    alpha=point_alpha,
-                    zorder=3,
-                    linewidths=0,
-                )
+            jit = random.uniform(-jitter, jitter, ys.size)
+            ax.scatter(
+                np.full(ys.size, xi) + jit,
+                ys,
+                s=point_size,
+                color="black",
+                alpha=point_alpha,
+                zorder=3,
+                linewidths=0,
+            )
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     return ax
 
 
-def strip_with_median(ax, groups, values, colors=None, jitter=0.12):
+def strip_with_median(ax, groups, values, colors=None, jitter=0.12, *, rng=None):
     """§6.1: jittered points + a bold horizontal median tick per group.
 
     The preferred categorical × numeric chart at small n — it shows every
     observation instead of hiding the spread inside a bar.
+
+    ``rng`` accepts a seed or NumPy Generator for repeatable jitter. Samples
+    must be non-empty finite 1D arrays, one per group label.
     """
     import numpy as np
 
     labs = list(groups)
+    values = _group_values(values, len(labs))
     if colors is None:
         colors = ["#444444"] * len(labs)
+    if len(colors) != len(labs):
+        raise ValueError("Provide one colour per group")
+    random = np.random if rng is None else np.random.default_rng(rng)
     for i, (ys, c) in enumerate(zip(values, colors)):
-        ys = np.asarray(ys)
-        jit = (np.random.rand(ys.size) - 0.5) * 2 * jitter
+        jit = random.uniform(-jitter, jitter, ys.size)
         ax.scatter(
             np.full(ys.size, i) + jit, ys, s=10, color=c, alpha=0.6, linewidths=0, zorder=2
         )

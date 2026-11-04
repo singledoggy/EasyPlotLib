@@ -7,6 +7,7 @@ axes.prop_cycle : cycler('color', ['0C5DA5', '00B945', 'FF9500', 'FF2C00', '845B
 
 # Set x axis
 xtick.direction : out
+xtick.color : 404040
 xtick.major.size : 3
 xtick.major.width : 0.5
 xtick.minor.size : 1.5
@@ -16,6 +17,7 @@ xtick.minor.width : 0.5
 
 # Set y axis
 ytick.direction : out
+ytick.color : 404040
 ytick.major.size : 3
 ytick.major.width : 0.5
 ytick.minor.size : 1.5
@@ -23,19 +25,34 @@ ytick.minor.width : 0.5
 # ytick.minor.visible : True
 # ytick.right : True
 
-# Set line widths
+# Neutral chart furniture and a light, opt-in grid behind the data.
+axes.edgecolor : 404040
+axes.labelcolor : 262626
 axes.linewidth : 0.5
-grid.linewidth : 0.5
-lines.linewidth : 1.
+axes.grid : False
+axes.axisbelow : True
+grid.color : D9D9D9
+grid.linewidth : 0.45
+
+lines.linewidth : 1.15
+lines.solid_capstyle : round
 lines.markersize: 3
 
+# Use the median as a readable summary, with small but visible outliers.
+boxplot.medianprops.color : 262626
+boxplot.medianprops.linewidth : 1.1
+boxplot.flierprops.markeredgecolor : 404040
+boxplot.flierprops.markersize : 3
 
 # Open frame: drop the top/right spines (Nature default)
 axes.spines.top : False
 axes.spines.right : False
 
-# Remove legend frame
+# Compact, frameless legends.
 legend.frameon : False
+legend.handlelength : 1.6
+legend.handletextpad : 0.5
+legend.labelspacing : 0.35
 
 # Always save as 'tight'
 savefig.bbox : tight
@@ -50,7 +67,10 @@ pdf.fonttype : 42
 ps.fonttype : 42
 svg.fonttype : none
 
-# Font sizes
+# Text hierarchy. Panel letters use the separate subplot_labels helper.
+text.color : 262626
+axes.titlesize : 8
+axes.titleweight : normal
 axes.labelsize: 7
 xtick.labelsize: 7
 ytick.labelsize: 7

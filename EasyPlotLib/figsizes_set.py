@@ -9,7 +9,7 @@ _PAD_INCHES: Final = 0.2
 
 
 def mm_to_inch(mm):
-    return round(mm / _MILLIMETERS_PER_INCH, 2)
+    return mm / _MILLIMETERS_PER_INCH
 
 
 _JOURNAL_SIZES = {

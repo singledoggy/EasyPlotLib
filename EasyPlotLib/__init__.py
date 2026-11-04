@@ -28,12 +28,13 @@ from .figure_style import (
     two_tier_label,
 )
 from .helpers import journal_style
-from .layout import clamp_colorbars, geo_aspect, row_layout
+from .layout import clamp_colorbars, geo_aspect, row_layout, top_align
 from .palettes import (
     COLORMAPS,
     PALETTES,
     SEMANTIC,
     alpha_ramp,
+    color_mapping,
     focal_palette,
     get_palette,
     set_palette,
@@ -47,12 +48,14 @@ __all__ = [
     "journal_style",
     "geo_aspect",
     "row_layout",
+    "top_align",
     "clamp_colorbars",
     "save_pub",
     "PALETTES",
     "SEMANTIC",
     "COLORMAPS",
     "get_palette",
+    "color_mapping",
     "set_palette",
     "focal_palette",
     "alpha_ramp",

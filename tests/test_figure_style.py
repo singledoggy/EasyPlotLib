@@ -10,6 +10,7 @@ Run:  python tests/test_figure_style.py
 import os
 
 import numpy as np
+import pytest
 import matplotlib
 
 matplotlib.use("Agg")
@@ -94,6 +95,61 @@ def test_chart_helpers():
         assert 0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H, (L, boxes[L], (W, H))
     plt.close(fig)
     print(f"panel_crops -> {boxes}")
+
+
+def test_single_observation_is_visible():
+    _, ax = plt.subplots()
+    epl.bar_with_points(ax, [0], [[2.0]], ["sample"], ["blue"], rng=42)
+    assert len(ax.collections) == 1
+    assert ax.collections[0].get_offsets()[0, 1] == 2.0
+
+
+@pytest.mark.parametrize("interval", ["sd", "ci95"])
+def test_single_observation_cannot_estimate_uncertainty(interval):
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError, match="at least two"):
+        epl.bar_with_points(ax, [0], [[2.0]], ["sample"], ["blue"],
+                            show_points=False, errorbar=interval)
+    assert not ax.patches and not ax.collections
+
+
+@pytest.mark.parametrize("groups", [[], [[]], [[1, float("nan")]], [[float("inf")]],
+                                    [[[1, 2]]], [[1], [2]]])
+def test_invalid_groups_fail_before_drawing(groups):
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError):
+        epl.bar_with_points(ax, [0], groups, ["a"], ["blue"])
+    with pytest.raises(ValueError):
+        epl.strip_with_median(ax, ["a"], groups)
+    assert not ax.patches and not ax.collections
+
+
+def test_seeded_jitter_is_reproducible_without_consuming_global_rng():
+    values = [[1, 2, 3], [2, 3, 4]]
+    for helper in ("bar", "strip"):
+        _, axes = plt.subplots(1, 2)
+        np.random.seed(123)
+        expected_next = np.random.random()
+        np.random.seed(123)
+        for ax in axes:
+            if helper == "bar":
+                epl.bar_with_points(ax, [0, 1], values, ["a", "b"],
+                                    ["blue", "red"], rng=42)
+            else:
+                epl.strip_with_median(ax, ["a", "b"], values, rng=42)
+        assert np.random.random() == expected_next
+        for a, b in zip(axes[0].collections, axes[1].collections):
+            np.testing.assert_array_equal(a.get_offsets(), b.get_offsets())
+
+
+def test_ci95_draws_the_expected_interval():
+    # For [1, 2, 3], sample SD=1 and t(0.975, 2)=4.3026527297.
+    _, ax = plt.subplots()
+    epl.bar_with_points(ax, [0], [[1, 2, 3]], ["a"], ["blue"],
+                        show_points=False, errorbar="ci95")
+    segment = ax.collections[0].get_segments()[0]
+    half_width = 4.3026527297 / np.sqrt(3)
+    np.testing.assert_allclose(segment[:, 1], [2-half_width, 2+half_width])
 
 
 if __name__ == "__main__":
