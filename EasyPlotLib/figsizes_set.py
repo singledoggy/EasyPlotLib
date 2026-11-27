@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Final, Tuple, Union
 
 import string
@@ -42,11 +43,27 @@ def figsizes(
     pad_inches=_PAD_INCHES,
     gold_ratio=_GOLDEN_RATIO,
     ratio=1,
+    *,
+    cell_aspect_ratio=None,
 ) -> dict:
-    # Aspect = height / width. The journal key fixes only the column *width*;
-    # the aspect should suit the content, so an explicit ``inverted_aspect_ratio``
-    # always wins (use ~1 for square plots, >1 for tall ones). When it is left
-    # unset, default to the golden ratio, scaled by the grid shape if given.
+    """Return journal-width rcParams for a whole figure or a regular grid.
+
+    Both aspect parameters are height divided by width. For a regular grid,
+    ``cell_aspect_ratio`` describes the nominal cells before axes labels,
+    spacing and colourbars. Omitted grid dimensions are treated as one.
+    For a mixed layout, specify the whole-figure ``inverted_aspect_ratio``.
+    Omitting both keeps the legacy golden-ratio sizing.
+    """
+    if cell_aspect_ratio is not None:
+        if inverted_aspect_ratio is not None:
+            raise ValueError("Choose cell_aspect_ratio or inverted_aspect_ratio")
+        if not isfinite(cell_aspect_ratio) or cell_aspect_ratio <= 0:
+            raise ValueError("cell_aspect_ratio must be finite and positive")
+        rows = 1 if nrows is None else nrows
+        cols = 1 if ncols is None else ncols
+        if rows <= 0 or cols <= 0:
+            raise ValueError("Grid dimensions must be positive")
+        inverted_aspect_ratio = cell_aspect_ratio * rows / cols
     if inverted_aspect_ratio is None:
         if nrows and ncols:
             inverted_aspect_ratio = gold_ratio * nrows / ncols

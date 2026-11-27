@@ -34,7 +34,10 @@ def journal_style(
     base_style:
         A registered matplotlib style; ``"nature"`` is bundled.
     nrows, ncols:
-        Passed to ``figsizes`` to auto-pick a sensible aspect ratio for a grid.
+        Dimensions of a regular grid. Pass ``cell_aspect_ratio`` in
+        ``figsize_kwargs`` to choose its nominal cell height divided by width.
+        For mixed panels pass ``inverted_aspect_ratio`` for the whole figure.
+        With neither aspect specified, ``figsizes`` uses legacy sizing.
     apply:
         When ``True`` (default) mutate the global rc state. Set ``False`` to
         only compute and return the figsize dict.

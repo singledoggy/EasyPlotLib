@@ -36,6 +36,16 @@ for n, ax in enumerate(axs):
 epl.save_pub(fig, "figures/fig1", formats=("pdf", "png"))
 ```
 
+## Figure proportions
+
+Choose the plotting area according to the data and leave space for tick labels,
+titles and colourbars. For a regular grid, `journal_style("nat2", nrows=2,
+ncols=3, cell_aspect_ratio=0.8)` starts with nominal cells whose height is 0.8
+times their width. Use `Axes.set_box_aspect` when the actual axes frame needs a
+specific shape. For a mixed layout, use `inverted_aspect_ratio` to set the whole
+figure's height divided by width. Calls without either option retain legacy
+golden-ratio sizing.
+
 ## API
 
 | Function | Description |
